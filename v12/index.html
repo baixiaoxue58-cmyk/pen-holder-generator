@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <meta name="referrer" content="no-referrer">
+  <title>名字笔筒生成器 · 桌面造物</title>
+  <link rel="stylesheet" href="style.css?v=12">
+  <style>
+    #gate{min-height:100vh;min-height:100svh;display:grid;place-items:center;padding:18px;background:radial-gradient(ellipse at 50% 35%,#e8e3fd,transparent 65%),#f5f5fa}
+    #gate form{width:min(100%,390px);padding:clamp(24px,6vw,36px);box-sizing:border-box;border-radius:22px;background:white;box-shadow:0 12px 48px #31216c12;border:1px solid #eeecf8}
+    #gate .brand{color:#5141b7;font-size:15px}
+    #gate h1{font-size:25px;margin:25px 0 8px}
+    #gate label{font-size:14px;color:#626176}
+    #gate input{box-sizing:border-box;display:block;width:100%;height:54px;margin:20px 0 14px;border-radius:11px;font:600 23px system-ui;font-variant-numeric:tabular-nums;letter-spacing:.36em;text-align:center;text-indent:.36em;padding:0}
+    #gate input::placeholder{color:#bcb8d0;font-size:17px}
+    #gate input:focus{outline:2px solid #6855cd;outline-offset:1px}
+    #gate button{width:100%;background:#5343bd;color:#fff;border:0;border-radius:11px;font-size:16px;font-weight:600;min-height:46px;cursor:pointer}
+    #gate button:hover{background:#4030a1}
+    #gate button:disabled{opacity:.7;cursor:wait}
+    #gate p{margin:14px 0 0;font-size:13px;text-align:center;color:#737086}
+    #gate .error{color:#b62047}
+    #lockHolder{display:inline-flex;align-items:center;justify-content:center;gap:5px}
+  </style>
+</head>
+<body>
+  <div id="gate">
+    <form autocomplete="off" method="dialog" novalidate>
+      <div class="brand"><span class="mark" aria-hidden="true"><i></i><i></i><i></i></span>桌面造物</div>
+      <h1>名字笔筒生成器</h1>
+      <label for="pin">请输入 8 位数字 PIN 码</label>
+      <input id="pin" type="password" inputmode="numeric" autocomplete="off" maxlength="8" placeholder="••••••••" aria-describedby="hint" required autofocus>
+      <button type="submit">解锁生成器</button>
+      <p id="hint" role="status">如需访问码，请联系分享人</p>
+      <noscript>请开启 JavaScript 后重试。</noscript>
+    </form>
+  </div>
+  <script type="module">
+    async function keyFor(pin, salt) {
+  const raw = await crypto.subtle.importKey('raw', new TextEncoder().encode(pin), 'PBKDF2', false, ['deriveKey']);
+  return crypto.subtle.deriveKey(
+    {name:'PBKDF2', hash:'SHA-256', salt, iterations:600000}, raw,
+    {name:'AES-GCM', length:256}, false, ['encrypt','decrypt']);
+}
+async function unlock(pin, data) {
+  const key = await keyFor(pin, data.slice(0,16));
+  const payload = await crypto.subtle.decrypt({name:'AES-GCM',iv:data.slice(16,28)}, key, data.slice(28));
+  const stream = new Blob([payload]).stream().pipeThrough(new DecompressionStream('gzip'));
+  return new Response(stream).json();
+}
+    const form=document.querySelector('#gate form'), pin=form.querySelector('input');
+    const button=form.querySelector('button'), hint=document.querySelector('#hint');
+    const error=message=>{
+      hint.className='error';
+      hint.textContent=message;
+      pin.disabled=button.disabled=false;
+      button.textContent='解锁生成器';
+      pin.focus();
+      pin.select();
+    };
+    let data;
+    window.addEventListener('pageshow',e=>{if(e.persisted) location.reload()});
+    window.addEventListener('pagehide',()=>{pin.value='';document.body.hidden=true});
+    form.onsubmit=async e=>{
+      e.preventDefault();
+      if(button.disabled)return;
+      if(!/^[0-9]{8}$/.test(pin.value))return error('请输入完整的 8 位数字');
+      if(!globalThis.crypto?.subtle || !globalThis.DecompressionStream)return error('请用新版浏览器打开 HTTPS 网址');
+      pin.disabled=button.disabled=true;
+      button.textContent='正在解锁…';
+      hint.className='';
+      hint.textContent='';
+      try{
+        if(!data){
+          const response=await fetch('./holder.bin?r=321f284fbe949863',{cache:'no-store'});
+          if(!response.ok)throw Error();
+          const bytes=new Uint8Array(await response.arrayBuffer());
+          const digest=await crypto.subtle.digest('SHA-256',bytes);
+          if(Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,'0')).join('')!=='321f284fbe949863bb67fb211d37da7d9626fd46a468cba404dd048548e51b7c')throw Error();
+          data=bytes;
+        }
+      }catch{return error('文件加载失败，请刷新后重试')}
+      let model;
+      try{model=await unlock(pin.value,data)}
+      catch(err){
+        pin.value='';
+        return error(err.name==='OperationError'?'PIN 码不正确，请重新输入':'解锁失败，请刷新后重试');
+      }
+      pin.value='';
+      data=undefined;
+      form.onsubmit=null;
+      document.body.innerHTML=model.body;
+      const lock=document.createElement('button');
+      lock.id='lockHolder';
+      lock.type='button';
+      lock.textContent='锁定';
+      lock.title='锁定后需重新输入 PIN 码，未保存的设计将丢失';
+      lock.onclick=()=>{document.body.replaceChildren();location.reload()};
+      (document.querySelector('.tools')||document.querySelector('.intro')).append(lock);
+      const script=document.createElement('script');
+      script.textContent=model.js;
+      document.body.append(script);
+      script.remove();
+    };
+  </script>
+</body>
+</html>
