@@ -53,7 +53,7 @@ async function openPackage(key, data) {
   return new Response(stream).json();
 }
     // The database stores only non-exportable, decrypt-only keys. Never persist the PIN.
-const digest='6331e15108644b5562e02f05dbc82c4820b5296e020b0931c35e1a4040d3290f';
+const digest='1b5969d7cc954b3dc5bda99e051b436d0a0d0c158fd00a4237b3fe892b4e5d80';
 const lifetime=30*24*60*60*1000;
 const slot=new URL('.',location.href).pathname;
 const database='pen-holder:access:'+slot.replace(/v(?:9|10|11|12)\/$/,'');
@@ -130,7 +130,7 @@ async function rememberedKey(){
       hint.textContent='';
       try{
         if(!data){
-          const response=await fetch('./holder.bin?r=6331e15108644b55',{cache:'no-store'});
+          const response=await fetch('./holder.bin?r=1b5969d7cc954b3d',{cache:'no-store'});
           if(!response.ok)throw Error();
           const bytes=new Uint8Array(await response.arrayBuffer());
           const actual=await crypto.subtle.digest('SHA-256',bytes);
